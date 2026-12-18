@@ -21,7 +21,8 @@ const SMTP = {
   pass: process.env.SMTP_PASS || '',
   from: process.env.SMTP_FROM || ''
 };
-const smtpConfigured = !!(SMTP.host && SMTP.user && SMTP.pass);
+const BREVO_API_KEY = process.env.BREVO_API_KEY || '';
+const smtpConfigured = !!BREVO_API_KEY || !!(SMTP.host && SMTP.user && SMTP.pass);
 let mailer = null;
 function getMailer() {
   if (!smtpConfigured) return null;
@@ -35,6 +36,21 @@ function getMailer() {
   return mailer;
 }
 async function sendCodeEmail(to, code) {
+  if (BREVO_API_KEY) {
+    const fromRaw = SMTP.from || 'Vidora <sohailahmod2026@gmail.com>';
+    const m = /^(.*)<([^>]+)>$/.exec(fromRaw);
+    const sender = m ? { name: m[1].trim() || 'Vidora', email: m[2].trim() } : { name: 'Vidora', email: fromRaw };
+    const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': BREVO_API_KEY, 'Content-Type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ sender, to: [{ email: to }],
+        subject: 'Your Vidora verification code: ' + code,
+        textContent: 'Welcome to Vidora!\n\nYour 6-digit verification code is: ' + code + '\n\nEnter this code in Vidora to finish creating your account. The code expires in 10 minutes.',
+        htmlContent: '<h2 style="color:#7c3aed">Welcome to Vidora!</h2><p>Your 6-digit verification code is:</p><p style="font-size:32px;font-weight:bold;letter-spacing:6px">' + code + '</p><p>Enter this code in Vidora. It expires in 10 minutes.</p>' })
+    });
+    if (!r.ok) throw new Error('Brevo API ' + r.status + ' ' + (await r.text()).slice(0, 200));
+    return;
+  }
   const t = getMailer();
   if (!t) throw new Error('SMTP not configured');
   await t.sendMail({
